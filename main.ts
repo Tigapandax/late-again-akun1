@@ -1,48 +1,55 @@
-import { mkdirSync, writeFileSync } from "node:fs";
+import { writeFileSync, readFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 
-// Late Again: Funniest One-Line Excuse: one line of at most 159
-// characters, an excuse for being late to work, written to
-// /output/entry.txt for the sealed gate scorer. Stdout alone scores
-// Valid 0, so the file write below is the actual entry.
-const MAX_CHARS = 159;
+const ENTRY = "Sorry — my alarm and I have an agreement: it rings, I negotiate, we both lose.";
 
-// No alarm, no traffic, no dog: the excuse is that he was early.
-// Straight face, boss-plausible, and the turn lands in the last words.
-// The dash after "Sorry" keeps it sounding spoken, not written.
-const TEXT =
-  "Sorry — I arrived twenty minutes early, waited in the car so I wouldn't look desperate, and fell asleep.";
-
-function fail(reason: string): never {
-  console.error(`FAIL: ${reason}`);
-  process.exit(1);
+function validate(text: string): boolean {
+  if (typeof text !== "string") return false;
+  if (text.length < 1 || text.length > 140) return false;
+  if (text.trim().length === 0) return false;
+  if (/[\r\n]/.test(text)) return false;
+  if (text !== text.trim()) return false;
+  const sentenceEnds = (text.match(/[.!?]+/g) || []).length;
+  if (sentenceEnds !== 1) return false;
+  if (!/[.!?]$/.test(text)) return false;
+  const lower = text.toLowerCase();
+  if (!lower.startsWith("sorry")) return false;
+  if (!/(alarm|late|overslept|snooze)/.test(lower)) return false;
+  return true;
 }
 
-const charCount = [...TEXT].length;
+function selfTest(): void {
+  const bad: string[] = [
+    "",
+    "   ",
+    "Sorry, " + "x".repeat(150) + ".",
+    "Sorry — my alarm rang.\nI negotiated.",
+    "Sorry, I overslept. The alarm betrayed me.",
+    "My alarm and I have an agreement.",
+    "Sorry, traffic was bad again.",
+    "sorry — my alarm and i have an agreement",
+  ];
+  for (const sample of bad) {
+    if (validate(sample)) {
+      throw new Error("selfTest failed: bad sample accepted: " + JSON.stringify(sample));
+    }
+  }
+  if (!validate(ENTRY)) {
+    throw new Error("selfTest failed: ENTRY rejected");
+  }
+}
 
-if (charCount < 1) fail("entry is empty");
-if (charCount > MAX_CHARS) {
-  fail(`entry is ${charCount} characters, over the ${MAX_CHARS} limit`);
-}
-if (TEXT.includes("\n") || TEXT.includes("\r")) {
-  fail("entry must be a single line with no newline characters");
-}
-if (TEXT.trim().length === 0) fail("entry is only whitespace");
-if (TEXT.startsWith(" ") || TEXT.endsWith(" ")) {
-  fail("entry must not start or end with a space");
-}
-// One line, nothing after it to explain it: exactly one
-// sentence-ending full stop, at the end.
-const sentenceEnders = (TEXT.match(/[.!?]/g) ?? []).length;
-if (sentenceEnders !== 1 || !TEXT.endsWith(".")) {
-  fail("entry must be exactly one sentence ending in a full stop");
-}
+selfTest();
 
-const outDir = process.env.OUTPUT_DIR ?? "/output";
+const outDir = process.env.MAKEFUN_OUTPUT_DIR ?? "/output";
 mkdirSync(outDir, { recursive: true });
-writeFileSync(join(outDir, "entry.txt"), TEXT, "utf8");
+const outPath = join(outDir, "entry.txt");
+writeFileSync(outPath, ENTRY, "utf8");
+const readBack = readFileSync(outPath, "utf8");
+if (readBack !== ENTRY) {
+  throw new Error("read-back mismatch");
+}
 
-console.log(TEXT);
-console.log(
-  `OK: ${charCount}/${MAX_CHARS} characters, written to ${join(outDir, "entry.txt")}`,
-);
+// Gate check: 1-140 chars, exactly one sentence, an excuse sayable out loud.
+console.log(ENTRY);
+console.log(`chars=${[...ENTRY].length} bytes=${Buffer.byteLength(ENTRY, "utf8")} gate=ok`);
